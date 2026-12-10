@@ -63,6 +63,18 @@
                  (= (. remotes 1 :url) "git@github.com:b/r.git"))
             (.. "unexpected bare repo remotes: " (tostring err))))
       (rmdir bare))
+    ;; pushurl-only remote is still detected
+    (let [pdir (.. dir "-push")
+          qp (remote.shell-quote pdir)]
+      (os.execute (.. "git init -q " qp))
+      (os.execute (.. "git -C " qp " remote add origin git@github.com:a/b.git"))
+      (os.execute (.. "git -C " qp " remote set-url --push origin git@github.com:p/q.git"))
+      (let [(remotes) (remote.detect-remote pdir)]
+        (ok (and remotes
+                 (= (. remotes 1 :url) "git@github.com:a/b.git")
+                 (= (. remotes 2 :url) "git@github.com:p/q.git"))
+            "pushurl should appear as a remote"))
+      (rmdir pdir))
     ;; worktree: .git is a file pointing into the main gitdir
     (let [wt (.. dir "-wt")
           qw (remote.shell-quote wt)]

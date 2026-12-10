@@ -53,7 +53,8 @@
                                  nil (if (l:match "^%[")
                                          (set remote nil)
                                          (let [url (and remote
-                                                        (l:match "^url%s*=%s*\"?(.-)\"?%s*$"))]
+                                                        (or (l:match "^url%s*=%s*\"?(.-)\"?%s*$")
+                                                            (l:match "^pushurl%s*=%s*\"?(.-)\"?%s*$")))]
                                            (when url
                                              (table.insert remotes
                                                            {:name remote :url url})))))))
