@@ -82,7 +82,7 @@
 ;;
 ;; Supported types:
 ;;   - git@github.com:username/repo[.git]
-;;   - http(s)://github.com/username/repo[.git]
+;;   - http(s)://[user@]github.com/username/repo[.git]
 ;;   - git://github.com/username/repo[.git]
 ;;   - ssh://[git@]host/username/repo[.git]
 (fn mangle-url [url]
@@ -90,7 +90,7 @@
   (let [path (-> url
                  (string.gsub "%.git$" "")
                  (string.gsub "^%w+://" "")
-                 (string.gsub "^git@" "")
+                 (string.gsub "^[^@/]*@" "")
                  (string.gsub ":" "/"))]
     (case (path:match "^(.-)/(.-)/(.-)$")
       (host user repo) (create-url host user repo)

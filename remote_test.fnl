@@ -99,7 +99,9 @@
                             "git://github.com/username/repo.git"
                             "git://github.com/username/repo"
                             "ssh://git@github.com/username/repo.git"
-                            "ssh://github.com/username/repo"])]
+                            "ssh://github.com/username/repo"
+                            "https://user@github.com/username/repo.git"
+                            "https://user@github.com/username/repo"])]
       (let [(u err) (remote.mangle-url input)]
         (ok (and (= u expected) (= err nil))
             (string.format "%s -> %s (err: %s)" input (tostring u)
