@@ -7,11 +7,9 @@
   "Return a list of remote tables {:name :url :type} for the git repo at DIR,
    or nil plus an error message."
   (let [fh (io.popen (.. "git -C " (shell-quote dir) " remote -v"))
-        remotes []]
-    (each [line (fh:lines)]
-      (let [(name url typ) (line:match "^(%S+)%s*(%S+)%s*%((%S+)%)")]
-        (when name
-          (table.insert remotes {:name name :url url :type typ}))))
+        remotes (icollect [line (fh:lines)]
+                  (case [(line:match "^(%S+)%s*(%S+)%s*%((%S+)%)")]
+                    [name url typ] {:name name :url url :type typ}))]
     (let [(ok _ code) (fh:close)]
       (if ok
           remotes
@@ -33,33 +31,27 @@
 
 (fn branch-url [base-url branch]
   "Append the host-appropriate branch path to BASE-URL."
-  (let [host (base-url:match "^https://([^/]+)")
-        path (if (and host (host:match "bitbucket")) "/branch/" "/tree/")]
-    (.. base-url path branch)))
+  (.. base-url
+      (if (base-url:match "bitbucket") "/branch/" "/tree/")
+      branch))
 
 ;; Convert git remote url to github/bitbucket URL
 ;;
 ;; Supported types:
-;;   - git@github.com:username/repo.git
-;;   - git@github.com:username/repo
-;;   - http://github.com/username/repo.git
-;;   - http://github.com/username/repo
-;;   - https://github.com/username/repo.git
-;;   - https://github.com/username/repo
-;;   - git://github.com/username/repo.git
-;;   - git://github.com/username/repo
+;;   - git@github.com:username/repo[.git]
+;;   - http(s)://github.com/username/repo[.git]
+;;   - git://github.com/username/repo[.git]
+;;   - ssh://[git@]host/username/repo[.git]
 (fn mangle-url [url]
   "Return the mangled https url, or nil plus an error message."
-  (let [stripped (url:gsub "%.git$" "")
-        patterns ["^git@(.-):(.-)/(.-)$"
-                  "^https?://(.-)/(.-)/(.-)$"
-                  "^git://(.-)/(.-)/(.-)$"]
-        m (accumulate [acc nil _ pat (ipairs patterns) :until acc]
-            (let [m [(stripped:match pat)]]
-              (when (> (length m) 0) m)))]
-    (if m
-        (create-url (. m 1) (. m 2) (. m 3))
-        (values nil (.. "unsupported remote url: " url)))))
+  (let [path (-> url
+                 (string.gsub "%.git$" "")
+                 (string.gsub "^%w+://" "")
+                 (string.gsub "^git@" "")
+                 (string.gsub ":" "/"))]
+    (case (path:match "^(.-)/(.-)/(.-)$")
+      (host user repo) (create-url host user repo)
+      _ (values nil (.. "unsupported remote url: " url)))))
 
 {:detect-remote detect-remote
  :mangle-url mangle-url

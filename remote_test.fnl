@@ -18,11 +18,8 @@
         (set failed (+ failed 1))
         (io.stderr:write (.. "FAIL: " msg "\n")))))
 
-(fn sh-output [cmd]
-  (or (: (io.popen cmd) :read "*l") ""))
-
 (fn mktemp []
-  (sh-output "mktemp -d"))
+  (: (io.popen "mktemp -d") :read "*l"))
 
 (fn rmdir [dir]
   (os.execute (.. "rm -rf " (remote.shell-quote dir))))
@@ -31,16 +28,16 @@
   (let [dir (mktemp)
         (remotes err) (remote.detect-remote dir)]
     (ok (= remotes nil) "remotes should be nil for non-git dir")
-    (ok (and err (err:match "^exit status %d+") true)
+    (ok (and err (err:match "^exit status %d+"))
         (.. "unexpected error: " (tostring err)))
     (rmdir dir)))
 
 (fn test-detect-remote-not-found []
-  (let [dir (.. (mktemp) "/not_found")
-        (remotes err) (remote.detect-remote dir)]
+  (let [dir (mktemp)
+        (remotes err) (remote.detect-remote (.. dir "/not_found"))]
     (ok (= remotes nil) "remotes should be nil for missing dir")
     (ok (~= err nil) "error should be set")
-    (rmdir (dir:match "(.*)/[^/]*"))))
+    (rmdir dir)))
 
 (fn test-detect-remote []
   (let [dir (mktemp)
@@ -66,7 +63,9 @@
                             "https://github.com/username/repo.git"
                             "https://github.com/username/repo"
                             "git://github.com/username/repo.git"
-                            "git://github.com/username/repo"])]
+                            "git://github.com/username/repo"
+                            "ssh://git@github.com/username/repo.git"
+                            "ssh://github.com/username/repo"])]
       (let [(u err) (remote.mangle-url input)]
         (ok (and (= u expected) (= err nil))
             (string.format "%s -> %s (err: %s)" input (tostring u)

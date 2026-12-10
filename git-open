@@ -12,41 +12,39 @@
 (fn print-usage [cmd]
   (print (.. "Usage: " cmd " [-b|--branch] <git repo dir>")))
 
-(fn os-name []
-  (if (= "\\" (package.config:sub 1 1))
-      "windows"
-      (or (: (io.popen "uname -s 2>/dev/null") :read "*l") "unknown")))
-
 (fn open-url [url]
-  (let [cmd (case (os-name)
-              "windows" (.. "start \"\" \"" url "\"")
-              "Darwin" (.. "open " (remote.shell-quote url))
-              _ (.. "xdg-open " (remote.shell-quote url)))]
+  (let [q (remote.shell-quote url)
+        uname (: (io.popen "uname -s 2>/dev/null") :read "*l")
+        cmd (if (= "\\" (package.config:sub 1 1))
+                (.. "start \"\" \"" url "\"")
+                (if (= "Darwin" uname)
+                    (.. "open " q)
+                    (.. "xdg-open " q)))]
     (os.execute cmd)))
 
-(fn main []
-  (let [target (. arg 1)]
-    (if (or (= "-h" target) (= "--help" target))
-        (print-usage (. arg 0))
-        (let [branch? (or (= "-b" target) (= "--branch" target))
-              dir (or (if branch? (. arg 2) target) ".")
-              (remotes err) (remote.detect-remote dir)]
-          (if err
-              (do
+(fn first-url [dir branch?]
+  "Web url of the first remote in DIR that mangles, or nil."
+  (var url nil)
+  (case (remote.detect-remote dir)
+    (nil err) (do
                 (io.stderr:write (.. "Error: " err "\n"))
                 (os.exit 1))
-              (do
-                (var done false)
-                (each [_ r (ipairs remotes) :until done]
-                  (let [(url merr) (remote.mangle-url r.url)]
-                    (if merr
-                        (io.stderr:write
-                          (string.format "remote:%s, %s\n" r.name merr))
-                        (let [branch (and branch? (remote.current-branch dir))
-                              url (if branch
-                                      (remote.branch-url url branch)
-                                      url)]
-                          (open-url url)
-                          (set done true)))))))))))
+    remotes (each [_ r (ipairs remotes) :until url]
+              (case (remote.mangle-url r.url)
+                u (let [b (and branch? (remote.current-branch dir))]
+                    (set url (if b (remote.branch-url u b) u)))
+                (nil e) (io.stderr:write
+                          (string.format "remote:%s, %s\n" r.name e)))))
+  url)
+
+(fn main []
+  (let [a1 (. arg 1)]
+    (if (or (= "-h" a1) (= "--help" a1))
+        (print-usage (. arg 0))
+        (let [branch? (or (= "-b" a1) (= "--branch" a1))
+              dir (or (if branch? (. arg 2) a1) ".")
+              url (first-url dir branch?)]
+          (when url
+            (open-url url))))))
 
 (main)
