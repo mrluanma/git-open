@@ -28,7 +28,7 @@
   (let [dir (mktemp)
         (remotes err) (remote.detect-remote dir)]
     (ok (= remotes nil) "remotes should be nil for non-git dir")
-    (ok (and err (err:match "^exit status %d+"))
+    (ok (and err (err:match "^not a git repository"))
         (.. "unexpected error: " (tostring err)))
     (rmdir dir)))
 
@@ -36,7 +36,8 @@
   (let [dir (mktemp)
         (remotes err) (remote.detect-remote (.. dir "/not_found"))]
     (ok (= remotes nil) "remotes should be nil for missing dir")
-    (ok (~= err nil) "error should be set")
+    (ok (and err (err:match "^not a git repository"))
+        (.. "unexpected error: " (tostring err)))
     (rmdir dir)))
 
 (fn test-detect-remote []
@@ -52,6 +53,27 @@
             (.. "unexpected remote name: " (tostring (. remotes 1 :name))))
         (ok (= (. remotes 1 :url) "git@github.com:username/repo.git")
             (.. "unexpected remote url: " (tostring (. remotes 1 :url))))))
+    ;; bare repo: gitdir is the directory itself
+    (let [bare (.. dir "-bare")
+          qb (remote.shell-quote bare)]
+      (os.execute (.. "git init -q --bare " qb))
+      (os.execute (.. "git -C " qb " remote add origin git@github.com:b/r.git"))
+      (let [(remotes err) (remote.detect-remote bare)]
+        (ok (and remotes (= (. remotes 1 :name) "origin")
+                 (= (. remotes 1 :url) "git@github.com:b/r.git"))
+            (.. "unexpected bare repo remotes: " (tostring err))))
+      (rmdir bare))
+    ;; worktree: .git is a file pointing into the main gitdir
+    (let [wt (.. dir "-wt")
+          qw (remote.shell-quote wt)]
+      (os.execute (.. "git -C " q " -c user.email=t@t -c user.name=t"
+                      " commit -q --allow-empty -m init"))
+      (os.execute (.. "git -C " q " worktree add -q " qw " 2>/dev/null"))
+      (let [(remotes err) (remote.detect-remote wt)]
+        (ok (and remotes (= (. remotes 1 :name) "origin"))
+            (.. "unexpected worktree remotes: " (tostring err))))
+      (os.execute (.. "git -C " q " worktree remove --force " qw " 2>/dev/null"))
+      (rmdir wt))
     (rmdir dir)))
 
 (fn test-mangle-url []

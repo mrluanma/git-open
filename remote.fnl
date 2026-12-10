@@ -1,33 +1,75 @@
 ;; Port of remote.go: detect git remotes and mangle their urls.
+;; Reads .git/config and .git/HEAD directly instead of shelling out to git.
 
 (fn shell-quote [s]
   (.. "'" (s:gsub "'" "'\\''") "'"))
 
+(fn trim [s]
+  (s:match "^%s*(.-)%s*$"))
+
+(fn read-file [path]
+  (let [fh (io.open path "r")]
+    (when fh
+      (let [(ok content) (pcall fh.read fh "*a")]
+        (fh:close)
+        (and ok content)))))
+
+(fn file-exists? [path]
+  (let [fh (io.open path "r")]
+    (if fh (do (fh:close) true) false)))
+
+(fn join [dir sub]
+  (if (sub:match "^/") sub (.. dir "/" sub)))
+
+(fn git-dirs [dir]
+  "Return (gitdir commondir) for the work tree at DIR, or nil.
+   Handles bare repos and worktrees with a .git file."
+  (let [dotgit (.. dir "/.git")
+        gitdir (if (file-exists? (.. dotgit "/HEAD"))
+                   dotgit
+                   (if (file-exists? (.. dir "/HEAD")) ; bare repo
+                       dir
+                       (let [c (read-file dotgit)]      ; .git file (worktree)
+                         (and c (case (c:match "gitdir:%s*(%S+)")
+                                  gd (join dir gd))))))]
+    (when gitdir
+      (let [common (let [c (read-file (.. gitdir "/commondir"))]
+                     (if c (join gitdir (trim c)) gitdir))]
+        (values gitdir common)))))
+
 (fn detect-remote [dir]
-  "Return a list of remote tables {:name :url :type} for the git repo at DIR,
+  "Return a list of remote tables {:name :url} parsed from .git/config,
    or nil plus an error message."
-  (let [fh (io.popen (.. "git -C " (shell-quote dir) " remote -v"))
-        remotes (icollect [line (fh:lines)]
-                  (case [(line:match "^(%S+)%s*(%S+)%s*%((%S+)%)")]
-                    [name url typ] {:name name :url url :type typ}))]
-    (let [(ok _ code) (fh:close)]
-      (if ok
-          remotes
-          (values nil (.. "exit status " (tostring (or code "?"))))))))
+  (case (git-dirs dir)
+    nil (values nil (.. "not a git repository: " dir))
+    (_ common) (case (read-file (.. common "/config"))
+                 nil (values nil (.. "cannot read " common "/config"))
+                 content (let [remotes []]
+                           (var remote nil)
+                           (each [line (content:gmatch "[^\n]+")]
+                             (let [l (trim line)]
+                               (case (l:match "^%[remote \"(.-)\"%]")
+                                 name (set remote name)
+                                 nil (if (l:match "^%[")
+                                         (set remote nil)
+                                         (let [url (and remote
+                                                        (l:match "^url%s*=%s*\"?(.-)\"?%s*$"))]
+                                           (when url
+                                             (table.insert remotes
+                                                           {:name remote :url url})))))))
+                           remotes))))
+
+(fn current-branch [dir]
+  "Return the current branch name for the repo at DIR, or nil (detached)."
+  (let [gitdir (git-dirs dir)]
+    (when gitdir
+      (let [head (read-file (.. gitdir "/HEAD"))]
+        (and head (head:match "ref:%s*refs/heads/(.-)%s*$"))))))
 
 (local host-aliases {"ssh.bitbucket.org" "bitbucket.org"})
 
 (fn create-url [host user repo]
   (string.format "https://%s/%s/%s" (or (. host-aliases host) host) user repo))
-
-(fn current-branch [dir]
-  "Return the current branch name for the repo at DIR, or nil."
-  (let [fh (io.popen (.. "git -C " (shell-quote dir)
-                         " symbolic-ref --short -q HEAD 2>/dev/null"))
-        branch (fh:read "*l")]
-    (fh:close)
-    (when (and branch (~= branch "") (~= branch "HEAD"))
-      branch)))
 
 (fn branch-url [base-url branch]
   "Append the host-appropriate branch path to BASE-URL."
