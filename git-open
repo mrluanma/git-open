@@ -1,0 +1,47 @@
+#!/usr/bin/env fennel
+;; Port of main.go: open the first git remote's web url in a browser.
+
+;; Resolve sibling modules relative to this script, not the cwd.
+(let [script-dir (: (or (. arg 0) "") :match "^(.*)/[^/]*$")
+      (ok f) (pcall require :fennel)]
+  (when (and ok script-dir)
+    (set f.path (.. script-dir "/?.fnl;" f.path))))
+
+(local remote (require :remote))
+
+(fn print-usage [cmd]
+  (print (.. "Usage: " cmd " <git repo dir>")))
+
+(fn os-name []
+  (if (= "\\" (package.config:sub 1 1))
+      "windows"
+      (or (: (io.popen "uname -s 2>/dev/null") :read "*l") "unknown")))
+
+(fn open-url [url]
+  (let [cmd (case (os-name)
+              "windows" (.. "start \"\" \"" url "\"")
+              "Darwin" (.. "open " (remote.shell-quote url))
+              _ (.. "xdg-open " (remote.shell-quote url)))]
+    (os.execute cmd)))
+
+(fn main []
+  (let [target (. arg 1)]
+    (if (or (= "-h" target) (= "--help" target))
+        (print-usage (. arg 0))
+        (let [(remotes err) (remote.detect-remote (or target "."))]
+          (if err
+              (do
+                (io.stderr:write (.. "Error: " err "\n"))
+                (os.exit 1))
+              (do
+                (var done false)
+                (each [_ r (ipairs remotes) :until done]
+                  (let [(url merr) (remote.mangle-url r.url)]
+                    (if merr
+                        (io.stderr:write
+                          (string.format "remote:%s, %s\n" r.name merr))
+                        (do
+                          (open-url url)
+                          (set done true)))))))))))
+
+(main)

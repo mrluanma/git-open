@@ -15,19 +15,28 @@ Requirements
 ------------
 
 - git command (in PATH)
+- [fennel](https://fennel-lang.org/) (e.g. `brew install fennel`)
 
 Install
 -------
 
-For Go user:
+Put `git-open` and `remote.fnl` in the same directory somewhere in your PATH
+(`git-open` resolves `remote.fnl` relative to its own location).
+
+Or build a self-contained executable (runs on plain `lua`):
 
 ```
-go get -u github.com/mrluanma/git-open
+echo '#!/usr/bin/env lua' > git-open.lua
+fennel --compile --require-as-include --skip-include fennel git-open >> git-open.lua
+chmod +x git-open.lua
 ```
 
-For others:
+Test
+----
 
-[Downloads release binary and put it in your PATH](http://gobuild.io/download/github.com/mrluanma/git-open)
+```
+fennel remote_test.fnl
+```
 
 Author
 ------
