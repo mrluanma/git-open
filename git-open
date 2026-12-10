@@ -10,7 +10,7 @@
 (local remote (require :remote))
 
 (fn print-usage [cmd]
-  (print (.. "Usage: " cmd " <git repo dir>")))
+  (print (.. "Usage: " cmd " [-b|--branch] <git repo dir>")))
 
 (fn os-name []
   (if (= "\\" (package.config:sub 1 1))
@@ -28,7 +28,9 @@
   (let [target (. arg 1)]
     (if (or (= "-h" target) (= "--help" target))
         (print-usage (. arg 0))
-        (let [(remotes err) (remote.detect-remote (or target "."))]
+        (let [branch? (or (= "-b" target) (= "--branch" target))
+              dir (or (if branch? (. arg 2) target) ".")
+              (remotes err) (remote.detect-remote dir)]
           (if err
               (do
                 (io.stderr:write (.. "Error: " err "\n"))
@@ -40,7 +42,10 @@
                     (if merr
                         (io.stderr:write
                           (string.format "remote:%s, %s\n" r.name merr))
-                        (do
+                        (let [branch (and branch? (remote.current-branch dir))
+                              url (if branch
+                                      (remote.branch-url url branch)
+                                      url)]
                           (open-url url)
                           (set done true)))))))))))
 

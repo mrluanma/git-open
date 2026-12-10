@@ -22,6 +22,21 @@
 (fn create-url [host user repo]
   (string.format "https://%s/%s/%s" (or (. host-aliases host) host) user repo))
 
+(fn current-branch [dir]
+  "Return the current branch name for the repo at DIR, or nil."
+  (let [fh (io.popen (.. "git -C " (shell-quote dir)
+                         " symbolic-ref --short -q HEAD 2>/dev/null"))
+        branch (fh:read "*l")]
+    (fh:close)
+    (when (and branch (~= branch "") (~= branch "HEAD"))
+      branch)))
+
+(fn branch-url [base-url branch]
+  "Append the host-appropriate branch path to BASE-URL."
+  (let [host (base-url:match "^https://([^/]+)")
+        path (if (and host (host:match "bitbucket")) "/branch/" "/tree/")]
+    (.. base-url path branch)))
+
 ;; Convert git remote url to github/bitbucket URL
 ;;
 ;; Supported types:
@@ -49,4 +64,6 @@
 {:detect-remote detect-remote
  :mangle-url mangle-url
  :create-url create-url
+ :current-branch current-branch
+ :branch-url branch-url
  :shell-quote shell-quote}

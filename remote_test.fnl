@@ -80,10 +80,27 @@
       (ok (= err "unsupported remote url: git@example.com:repo.git")
           (.. "unexpected error: " (tostring err))))))
 
+(fn test-branch []
+  (let [dir (mktemp)
+        q (remote.shell-quote dir)]
+    (os.execute (.. "git -C " q " init -q -b feature/foo"))
+    (ok (= (remote.current-branch dir) "feature/foo")
+        (.. "unexpected branch: " (tostring (remote.current-branch dir))))
+    (ok (= (remote.branch-url "https://github.com/u/r" "feature/foo")
+           "https://github.com/u/r/tree/feature/foo")
+        "unexpected github branch url")
+    (ok (= (remote.branch-url "https://bitbucket.org/u/r" "feature/foo")
+           "https://bitbucket.org/u/r/branch/feature/foo")
+        "unexpected bitbucket branch url")
+    (rmdir dir))
+  (ok (= (remote.current-branch "/nonexistent") nil)
+      "branch should be nil for missing dir"))
+
 (test-detect-remote-not-git)
 (test-detect-remote-not-found)
 (test-detect-remote)
 (test-mangle-url)
+(test-branch)
 
 (print (string.format "%d passed, %d failed" passed failed))
 (os.exit (if (> failed 0) 1 0))

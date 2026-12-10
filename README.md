@@ -9,6 +9,10 @@ Usage
 ```
 git-open [~/path/to/repo]
 git open [~/path/to/repo]
+
+# open the current branch's page instead of the repo root
+git-open -b [~/path/to/repo]
+git open -b [~/path/to/repo]
 ```
 
 Requirements
