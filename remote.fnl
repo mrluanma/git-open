@@ -17,8 +17,10 @@
           remotes
           (values nil (.. "exit status " (tostring (or code "?"))))))))
 
+(local host-aliases {"ssh.bitbucket.org" "bitbucket.org"})
+
 (fn create-url [host user repo]
-  (string.format "https://%s/%s/%s" host user repo))
+  (string.format "https://%s/%s/%s" (or (. host-aliases host) host) user repo))
 
 ;; Convert git remote url to github/bitbucket URL
 ;;

@@ -71,6 +71,10 @@
         (ok (and (= u expected) (= err nil))
             (string.format "%s -> %s (err: %s)" input (tostring u)
                            (tostring err)))))
+    (let [(u err) (remote.mangle-url "git@ssh.bitbucket.org:username/repo.git")]
+      (ok (and (= u "https://bitbucket.org/username/repo") (= err nil))
+          (string.format "ssh.bitbucket.org -> %s (err: %s)" (tostring u)
+                         (tostring err))))
     (let [(u err) (remote.mangle-url "git@example.com:repo.git")]
       (ok (= u nil) "url should be nil for unsupported remote")
       (ok (= err "unsupported remote url: git@example.com:repo.git")
